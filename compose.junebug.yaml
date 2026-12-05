@@ -1,0 +1,74 @@
+name: fantakes-junebug-preview
+
+x-app: &app
+  image: fantakes-junebug-preview:local
+  build:
+    context: .
+    dockerfile: deploy/junebug/Dockerfile
+  environment:
+    NODE_ENV: development
+    DATABASE_URL: postgresql://fantakes:${JUNEBUG_DB_PASSWORD:?Run setup first}@db:5432/fantakes_preview?schema=public
+    DIRECT_URL: postgresql://fantakes:${JUNEBUG_DB_PASSWORD:?Run setup first}@db:5432/fantakes_preview?schema=public
+    AUTH_SECRET: ${JUNEBUG_AUTH_SECRET:?Run setup first}
+    AUTH_URL: http://localhost:3000
+    NEXT_PUBLIC_APP_URL: http://localhost:3000
+    ENABLE_DEV_AUTH: "true"
+    ALLOW_PREVIEW_SEED: "false"
+    OPENAI_AI_ENABLED: "false"
+    OPENAI_GAME_RECAPS_ENABLED: "false"
+    OPENAI_AI_ADMIN_GENERATION_ENABLED: "false"
+  init: true
+  mem_limit: 3g
+  logging:
+    driver: local
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  db:
+    restart: unless-stopped
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_USER: fantakes
+      POSTGRES_PASSWORD: ${JUNEBUG_DB_PASSWORD:?Run setup first}
+      POSTGRES_DB: fantakes_preview
+
+    volumes:
+      - preview-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fantakes -d fantakes_preview"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    mem_limit: 1g
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
+  migrate:
+    <<: *app
+
+    command: ["npm", "run", "db:deploy"]
+    depends_on:
+      db:
+        condition: service_healthy
+  web:
+    restart: unless-stopped
+    <<: *app
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+  seed:
+    <<: *app
+    profiles: ["tools"]
+    command: ["npm", "run", "db:seed"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  preview-db:
