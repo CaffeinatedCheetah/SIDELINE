@@ -27,11 +27,13 @@ x-app: &app
 
 services:
   db:
+    restart: unless-stopped
     image: postgres:16-bookworm
     environment:
       POSTGRES_USER: fantakes
       POSTGRES_PASSWORD: ${JUNEBUG_DB_PASSWORD:?Run setup first}
       POSTGRES_DB: fantakes_preview
+
     volumes:
       - preview-db:/var/lib/postgresql/data
     healthcheck:
@@ -47,11 +49,13 @@ services:
         max-file: "3"
   migrate:
     <<: *app
+
     command: ["npm", "run", "db:deploy"]
     depends_on:
       db:
         condition: service_healthy
   web:
+    restart: unless-stopped
     <<: *app
     ports:
       - "127.0.0.1:3000:3000"
